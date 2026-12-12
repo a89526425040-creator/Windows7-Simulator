@@ -702,8 +702,7 @@ func _tr(value: String) -> String:
 		"Windows 7 Hills": "Холмы Windows 7", "Blue Aurora": "Синее сияние",
 		"Golden Sunset": "Золотой закат", "Display language": "Язык интерфейса",
 		"Welcome to Windows 7": "Добро пожаловать в Windows 7", "A new, simpler way to use your PC.": "Новый, простой способ работы на компьютере.",
-		"Computer": "Компьютер", "Hard Disk Drives": "Жесткие диски", "Recycle Bin": "Корзина",
-		"The Recycle Bin is empty.": "Корзина пуста.", "Control Panel": "Панель управления",
+		"Hard Disk Drives": "Жесткие диски", "The Recycle Bin is empty.": "Корзина пуста.",
 		"Adjust your computer's settings": "Настройка параметров компьютера", "Untitled - Notepad": "Без имени — Блокнот"
 	}
 	if current_language == "en":
