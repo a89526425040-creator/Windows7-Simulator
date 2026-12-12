@@ -56,11 +56,11 @@ func _build_desktop() -> void:
 	title.add_theme_color_override("font_color", Color(1, 1, 1, 0.72))
 	title.position = Vector2(28, 24)
 	desktop.add_child(title)
-	_add_desktop_icon("Computer", "computer", Vector2(28, 100))
-	_add_desktop_icon("Recycle Bin", "recycle", Vector2(28, 190))
-	_add_desktop_icon("Control Panel", "control", Vector2(28, 280))
-	_add_desktop_icon("Notepad", "notepad", Vector2(28, 370))
-	_add_desktop_icon("Internet", "internet", Vector2(28, 460))
+	_add_desktop_icon(_tr("Computer"), "computer", Vector2(28, 100))
+	_add_desktop_icon(_tr("Recycle Bin"), "recycle", Vector2(28, 190))
+	_add_desktop_icon(_tr("Control Panel"), "control", Vector2(28, 280))
+	_add_desktop_icon(_tr("Notepad"), "notepad", Vector2(28, 370))
+	_add_desktop_icon(_tr("Internet"), "internet", Vector2(28, 460))
 	_add_desktop_icon(_tr("Settings"), "settings", Vector2(28, 550))
 
 func _add_desktop_icon(caption: String, kind: String, pos: Vector2) -> void:
@@ -147,7 +147,7 @@ func _build_start_menu() -> void:
 		var app_name: String = apps[i][0]
 		var kind: String = apps[i][1]
 		var b := Button.new()
-		b.text = "   " + app_name
+		b.text = "   " + _tr(app_name)
 		b.position = Vector2(16, 54 + i * 40)
 		b.size = Vector2(335, 36)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -691,8 +691,6 @@ func _save_preferences() -> void:
 
 
 func _tr(value: String) -> String:
-	if current_language == "en":
-		return value
 	var translations := {
 		"Settings": "Настройки", "Computer": "Компьютер", "Recycle Bin": "Корзина",
 		"Control Panel": "Панель управления", "Notepad": "Блокнот", "Internet": "Интернет",
@@ -704,6 +702,11 @@ func _tr(value: String) -> String:
 		"Windows 7 Hills": "Холмы Windows 7", "Blue Aurora": "Синее сияние",
 		"Golden Sunset": "Золотой закат", "Display language": "Язык интерфейса"
 	}
+	if current_language == "en":
+		for english in translations.keys():
+			if str(translations[english]) == value:
+				return str(english)
+		return value
 	return str(translations.get(value, value))
 
 
@@ -721,13 +724,11 @@ func _build_wallpaper() -> void:
 	var hill_a := Polygon2D.new()
 	hill_a.polygon = PackedVector2Array([Vector2(0, 475), Vector2(220, 360), Vector2(460, 420), Vector2(690, 330), Vector2(950, 410), Vector2(1280, 340), Vector2(1280, 720), Vector2(0, 720)])
 	hill_a.color = Color("#74b83f")
-	hill_a.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	desktop.add_child(hill_a)
 	wallpaper_hills.append(hill_a)
 	var hill_b := Polygon2D.new()
 	hill_b.polygon = PackedVector2Array([Vector2(0, 560), Vector2(260, 440), Vector2(520, 510), Vector2(800, 420), Vector2(1040, 500), Vector2(1280, 430), Vector2(1280, 720), Vector2(0, 720)])
 	hill_b.color = Color("#3b8c2e")
-	hill_b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	desktop.add_child(hill_b)
 	wallpaper_hills.append(hill_b)
 	_set_wallpaper(wallpaper_index)
@@ -784,6 +785,7 @@ func _build_settings(parent: Control) -> void:
 	parent.add_child(wallpaper_label)
 	var names := ["Windows 7 Hills", "Blue Aurora", "Golden Sunset"]
 	for i in range(names.size()):
+		var wallpaper_id := i
 		var b := Button.new()
 		b.text = _tr(names[i])
 		b.position = Vector2(12 + i * 198, 155)
@@ -793,7 +795,7 @@ func _build_settings(parent: Control) -> void:
 		b.add_theme_stylebox_override("normal", _flat_style(colors[i], 8, Color("#ffffff"), 2))
 		b.add_theme_stylebox_override("hover", _flat_style(colors[i].lightened(0.18), 8, Color.WHITE, 2))
 		parent.add_child(b)
-		b.pressed.connect(func(): _set_wallpaper(i))
+		b.pressed.connect(func(): _set_wallpaper(wallpaper_id))
 	var note := Label.new()
 	note.text = "Settings are saved automatically." if current_language == "en" else "Настройки сохраняются автоматически."
 	note.position = Vector2(12, 285)
