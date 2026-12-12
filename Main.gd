@@ -700,7 +700,11 @@ func _tr(value: String) -> String:
 		"Russian": "Русский", "English": "Английский", "Apply": "Применить",
 		"Personalization": "Персонализация", "Choose desktop background": "Выберите фон рабочего стола",
 		"Windows 7 Hills": "Холмы Windows 7", "Blue Aurora": "Синее сияние",
-		"Golden Sunset": "Золотой закат", "Display language": "Язык интерфейса"
+		"Golden Sunset": "Золотой закат", "Display language": "Язык интерфейса",
+		"Welcome to Windows 7": "Добро пожаловать в Windows 7", "A new, simpler way to use your PC.": "Новый, простой способ работы на компьютере.",
+		"Computer": "Компьютер", "Hard Disk Drives": "Жесткие диски", "Recycle Bin": "Корзина",
+		"The Recycle Bin is empty.": "Корзина пуста.", "Control Panel": "Панель управления",
+		"Adjust your computer's settings": "Настройка параметров компьютера", "Untitled - Notepad": "Без имени — Блокнот"
 	}
 	if current_language == "en":
 		for english in translations.keys():
@@ -715,7 +719,7 @@ func _build_wallpaper() -> void:
 	wallpaper_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	wallpaper_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	desktop.add_child(wallpaper_bg)
-	var sun := ColorRect.new()
+	var sun := Panel.new()
 	sun.position = Vector2(940, 95)
 	sun.size = Vector2(92, 92)
 	sun.mouse_filter = Control.MOUSE_FILTER_IGNORE
