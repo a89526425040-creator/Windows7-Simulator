@@ -29,20 +29,7 @@ func _build_desktop() -> void:
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.color = Color("#0878b9")
 	desktop.add_child(bg)
-	var glow := ColorRect.new()
-	glow.position = Vector2(0, 0)
-	glow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var grad := Gradient.new()
-	grad.set_color(0, Color("#126ca8"))
-	grad.add_point(0.55, Color("#3d9acb"))
-	grad.set_color(1, Color("#082f69"))
-	var tex := GradientTexture2D.new()
-	tex.gradient = grad
-	tex.fill_from = Vector2(0.5, 0.0)
-	tex.fill_to = Vector2(0.5, 1.0)
-	glow.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	# A layered blue backdrop keeps the project self-contained; wallpaper can be replaced later.
+	# The blue desktop background is drawn with simple layered color panels.
 	var lower := ColorRect.new()
 	lower.anchor_top = 0.55
 	lower.anchor_right = 1.0
