@@ -13,9 +13,17 @@ var drag_offset := Vector2.ZERO
 var browser_page: Control
 var browser_search: LineEdit
 var browser_signed_in := ""
+var current_language := "ru"
+var wallpaper_index := 0
+var wallpaper_bg: ColorRect
+var wallpaper_hills: Array[Polygon2D] = []
+var answer_request: HTTPRequest
+var answer_stage := ""
+var answer_query := ""
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_load_preferences()
 	_build_desktop()
 	_build_taskbar()
 	_build_start_menu()
@@ -41,18 +49,7 @@ func _build_desktop() -> void:
 	desktop = Control.new()
 	desktop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(desktop)
-	var bg := ColorRect.new()
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color("#0878b9")
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	desktop.add_child(bg)
-	var glow := ColorRect.new()
-	glow.anchor_top = 0.48
-	glow.anchor_right = 1.0
-	glow.anchor_bottom = 1.0
-	glow.color = Color("#07518a")
-	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	desktop.add_child(glow)
+	_build_wallpaper()
 	var title := Label.new()
 	title.text = "Windows 7"
 	title.add_theme_font_size_override("font_size", 42)
@@ -64,6 +61,7 @@ func _build_desktop() -> void:
 	_add_desktop_icon("Control Panel", "control", Vector2(28, 280))
 	_add_desktop_icon("Notepad", "notepad", Vector2(28, 370))
 	_add_desktop_icon("Internet", "internet", Vector2(28, 460))
+	_add_desktop_icon(_tr("Settings"), "settings", Vector2(28, 550))
 
 func _add_desktop_icon(caption: String, kind: String, pos: Vector2) -> void:
 	var holder := VBoxContainer.new()
@@ -75,10 +73,10 @@ func _add_desktop_icon(caption: String, kind: String, pos: Vector2) -> void:
 	btn.custom_minimum_size = Vector2(54, 48)
 	btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	btn.text = _icon_text(kind)
-	btn.add_theme_font_size_override("font_size", 25)
+	btn.add_theme_font_size_override("font_size", 27)
 	btn.add_theme_color_override("font_color", Color.WHITE)
-	btn.add_theme_stylebox_override("normal", _flat_style(Color(0.08, 0.28, 0.48, 0.35), 8, Color(0.55, 0.8, 1, 0.45)))
-	btn.add_theme_stylebox_override("hover", _flat_style(Color(0.2, 0.55, 0.82, 0.65), 8, Color(0.8, 0.94, 1, 0.9)))
+	btn.add_theme_stylebox_override("normal", _flat_style(_icon_color(kind), 11, Color(0.82, 0.94, 1, 0.8), 2))
+	btn.add_theme_stylebox_override("hover", _flat_style(_icon_color(kind).lightened(0.18), 11, Color.WHITE, 2))
 	holder.add_child(btn)
 	var label := Label.new()
 	label.text = caption
@@ -143,7 +141,7 @@ func _build_start_menu() -> void:
 	var apps := [
 		["Getting Started", "welcome"], ["Computer", "computer"], ["Control Panel", "control"],
 		["Notepad", "notepad"], ["Calculator", "calculator"], ["Paint", "paint"],
-		["Command Prompt", "terminal"], ["File Explorer", "explorer"], ["Internet Explorer", "internet"]
+		["Command Prompt", "terminal"], ["File Explorer", "explorer"], ["Internet Explorer", "internet"], ["Settings", "settings"]
 	]
 	for i in range(apps.size()):
 		var app_name: String = apps[i][0]
@@ -181,6 +179,7 @@ func _launch_kind(kind: String) -> void:
 		"paint": _open_window("Paint", "paint")
 		"terminal": _open_window("Command Prompt", "terminal")
 		"internet": _open_window("Internet Explorer", "internet")
+		"settings": _open_window(_tr("Settings"), "settings")
 		_: _open_window("Welcome Center", "welcome")
 	start_menu.hide()
 
@@ -335,6 +334,8 @@ func _build_window_content(body: Control, kind: String) -> void:
 			_add_info(body, "Drawing tools are coming in a later update.")
 		"internet":
 			_build_browser(body)
+		"settings":
+			_build_settings(body)
 		"terminal":
 			var terminal := TextEdit.new()
 			terminal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -566,39 +567,264 @@ func _browser_login(username: String, password: String, message: Label) -> void:
 
 func _google_search(query: String) -> void:
 	var cleaned := query.strip_edges()
-	if cleaned.is_empty():
+	if cleaned.is_empty() or not is_instance_valid(browser_page):
 		return
-	if not is_instance_valid(browser_page):
-		return
+	answer_query = cleaned
 	for child in browser_page.get_children():
 		child.queue_free()
 	var heading := Label.new()
-	heading.text = "Google"
+	heading.text = "Internet answer"
 	heading.position = Vector2(18, 12)
-	heading.size = Vector2(150, 42)
-	heading.add_theme_font_size_override("font_size", 30)
+	heading.size = Vector2(570, 38)
+	heading.add_theme_font_size_override("font_size", 25)
 	heading.add_theme_color_override("font_color", Color("#4285f4"))
 	browser_page.add_child(heading)
-	var query_label := Label.new()
-	query_label.text = "Search: " + cleaned
-	query_label.position = Vector2(20, 66)
-	query_label.size = Vector2(570, 30)
-	query_label.add_theme_font_size_override("font_size", 17)
-	query_label.add_theme_color_override("font_color", Color("#202124"))
-	browser_page.add_child(query_label)
-	var info := Label.new()
-	info.text = "The Google-style interface is running inside Windows 7 Simulator.\nLive Google results and real websites need an embedded browser engine; they are not connected in this build yet."
-	info.position = Vector2(20, 112)
-	info.size = Vector2(565, 92)
-	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info.add_theme_color_override("font_color", Color("#5f6368"))
-	browser_page.add_child(info)
+	var status := Label.new()
+	status.text = "Searching the internet…"
+	status.position = Vector2(20, 62)
+	status.size = Vector2(565, 100)
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	status.add_theme_color_override("font_color", Color("#3c4043"))
+	browser_page.add_child(status)
 	var back := Button.new()
 	back.text = "Back to Google"
-	back.position = Vector2(20, 230)
+	back.position = Vector2(20, 245)
 	back.size = Vector2(140, 36)
 	browser_page.add_child(back)
 	back.pressed.connect(_browser_home)
+
+	answer_request = HTTPRequest.new()
+	answer_request.timeout = 20.0
+	answer_request.body_size_limit = 2 * 1024 * 1024
+	add_child(answer_request)
+	answer_stage = "search"
+	answer_request.request_completed.connect(_on_answer_request_completed)
+	var language_code := "ru" if current_language == "ru" else "en"
+	var url := "https://" + language_code + ".wikipedia.org/w/api.php?action=query&list=search&srsearch=" + cleaned.uri_encode() + "&format=json&utf8=1"
+	var error := answer_request.request(url)
+	if error != OK:
+		status.text = "Could not start the internet request. Check your connection."
+
+
+func _on_answer_request_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if not is_instance_valid(browser_page):
+		if is_instance_valid(answer_request):
+			answer_request.queue_free()
+		return
+	if result != HTTPRequest.RESULT_SUCCESS or response_code < 200 or response_code >= 300:
+		_show_answer_text("The internet request failed. Check your connection and try again.", "")
+		return
+	var parsed = JSON.parse_string(body.get_string_from_utf8())
+	if typeof(parsed) != TYPE_DICTIONARY:
+		_show_answer_text("The website returned an unreadable response.", "")
+		return
+	if answer_stage == "search":
+		var query_data: Dictionary = parsed.get("query", {})
+		var results: Array = query_data.get("search", [])
+		if results.is_empty():
+			_show_answer_text("No matching article was found. Try a different question.", "")
+			return
+		var page_title := str(results[0].get("title", ""))
+		answer_stage = "summary"
+		var language_code := "ru" if current_language == "ru" else "en"
+		var summary_url := "https://" + language_code + ".wikipedia.org/api/rest_v1/page/summary/" + page_title.uri_encode()
+		var request_error := answer_request.request(summary_url)
+		if request_error != OK:
+			_show_answer_text("Could not load the article summary.", "")
+	elif answer_stage == "summary":
+		var answer := str(parsed.get("extract", ""))
+		var source := str(parsed.get("content_urls", {}).get("desktop", {}).get("page", ""))
+		if answer.is_empty():
+			answer = "An article was found, but it does not contain a short summary."
+		_show_answer_text(answer, source)
+
+
+func _show_answer_text(answer: String, source: String) -> void:
+	if is_instance_valid(answer_request):
+		answer_request.queue_free()
+		answer_request = null
+	for child in browser_page.get_children():
+		child.queue_free()
+	var heading := Label.new()
+	heading.text = "Answer from the internet"
+	heading.position = Vector2(18, 12)
+	heading.size = Vector2(570, 36)
+	heading.add_theme_font_size_override("font_size", 23)
+	heading.add_theme_color_override("font_color", Color("#4285f4"))
+	browser_page.add_child(heading)
+	var answer_label := Label.new()
+	answer_label.text = answer
+	answer_label.position = Vector2(20, 58)
+	answer_label.size = Vector2(565, 150)
+	answer_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	answer_label.add_theme_color_override("font_color", Color("#202124"))
+	browser_page.add_child(answer_label)
+	if not source.is_empty():
+		var source_label := Label.new()
+		source_label.text = "Source: " + source
+		source_label.position = Vector2(20, 213)
+		source_label.size = Vector2(565, 28)
+		source_label.add_theme_font_size_override("font_size", 10)
+		source_label.add_theme_color_override("font_color", Color("#1a73e8"))
+		browser_page.add_child(source_label)
+	var back := Button.new()
+	back.text = "Back to Google"
+	back.position = Vector2(20, 260)
+	back.size = Vector2(140, 32)
+	browser_page.add_child(back)
+	back.pressed.connect(_browser_home)
+
+
+
+func _load_preferences() -> void:
+	var config := ConfigFile.new()
+	if config.load("user://desktop_settings.cfg") == OK:
+		current_language = str(config.get_value("settings", "language", "ru"))
+		wallpaper_index = int(config.get_value("settings", "wallpaper", 0))
+
+
+func _save_preferences() -> void:
+	var config := ConfigFile.new()
+	config.set_value("settings", "language", current_language)
+	config.set_value("settings", "wallpaper", wallpaper_index)
+	config.save("user://desktop_settings.cfg")
+
+
+func _tr(value: String) -> String:
+	if current_language == "en":
+		return value
+	var translations := {
+		"Settings": "Настройки", "Computer": "Компьютер", "Recycle Bin": "Корзина",
+		"Control Panel": "Панель управления", "Notepad": "Блокнот", "Internet": "Интернет",
+		"Getting Started": "Начало работы", "Calculator": "Калькулятор", "Paint": "Paint",
+		"Command Prompt": "Командная строка", "File Explorer": "Проводник",
+		"Internet Explorer": "Internet Explorer", "Language": "Язык", "Wallpaper": "Обои",
+		"Russian": "Русский", "English": "Английский", "Apply": "Применить",
+		"Personalization": "Персонализация", "Choose desktop background": "Выберите фон рабочего стола",
+		"Windows 7 Hills": "Холмы Windows 7", "Blue Aurora": "Синее сияние",
+		"Golden Sunset": "Золотой закат", "Display language": "Язык интерфейса"
+	}
+	return str(translations.get(value, value))
+
+
+func _build_wallpaper() -> void:
+	wallpaper_bg = ColorRect.new()
+	wallpaper_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	wallpaper_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	desktop.add_child(wallpaper_bg)
+	var sun := ColorRect.new()
+	sun.position = Vector2(940, 95)
+	sun.size = Vector2(92, 92)
+	sun.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sun.add_theme_stylebox_override("panel", _flat_style(Color("#fff6c4"), 46))
+	desktop.add_child(sun)
+	var hill_a := Polygon2D.new()
+	hill_a.polygon = PackedVector2Array([Vector2(0, 475), Vector2(220, 360), Vector2(460, 420), Vector2(690, 330), Vector2(950, 410), Vector2(1280, 340), Vector2(1280, 720), Vector2(0, 720)])
+	hill_a.color = Color("#74b83f")
+	hill_a.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	desktop.add_child(hill_a)
+	wallpaper_hills.append(hill_a)
+	var hill_b := Polygon2D.new()
+	hill_b.polygon = PackedVector2Array([Vector2(0, 560), Vector2(260, 440), Vector2(520, 510), Vector2(800, 420), Vector2(1040, 500), Vector2(1280, 430), Vector2(1280, 720), Vector2(0, 720)])
+	hill_b.color = Color("#3b8c2e")
+	hill_b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	desktop.add_child(hill_b)
+	wallpaper_hills.append(hill_b)
+	_set_wallpaper(wallpaper_index)
+
+
+func _set_wallpaper(index: int) -> void:
+	wallpaper_index = posmod(index, 3)
+	if not is_instance_valid(wallpaper_bg) or wallpaper_hills.size() < 2:
+		return
+	match wallpaper_index:
+		0:
+			wallpaper_bg.color = Color("#55b9ed")
+			wallpaper_hills[0].color = Color("#82c94d")
+			wallpaper_hills[1].color = Color("#3c9634")
+		1:
+			wallpaper_bg.color = Color("#172d68")
+			wallpaper_hills[0].color = Color("#397b9a")
+			wallpaper_hills[1].color = Color("#173e66")
+		2:
+			wallpaper_bg.color = Color("#ef9a65")
+			wallpaper_hills[0].color = Color("#bd7650")
+			wallpaper_hills[1].color = Color("#754d53")
+	_save_preferences()
+
+
+func _build_settings(parent: Control) -> void:
+	var heading := Label.new()
+	heading.text = _tr("Settings")
+	heading.position = Vector2(10, 4)
+	heading.add_theme_font_size_override("font_size", 25)
+	heading.add_theme_color_override("font_color", Color("#244c68"))
+	parent.add_child(heading)
+	var language_label := Label.new()
+	language_label.text = _tr("Display language")
+	language_label.position = Vector2(12, 55)
+	language_label.add_theme_color_override("font_color", Color("#263b4b"))
+	parent.add_child(language_label)
+	var language := OptionButton.new()
+	language.position = Vector2(220, 48)
+	language.size = Vector2(220, 34)
+	language.add_item("Русский", 0)
+	language.add_item("English", 1)
+	language.select(0 if current_language == "ru" else 1)
+	parent.add_child(language)
+	language.item_selected.connect(func(index: int):
+		current_language = "ru" if index == 0 else "en"
+		_save_preferences()
+		_translate_existing_ui()
+	)
+	var wallpaper_label := Label.new()
+	wallpaper_label.text = _tr("Choose desktop background")
+	wallpaper_label.position = Vector2(12, 112)
+	wallpaper_label.add_theme_color_override("font_color", Color("#263b4b"))
+	parent.add_child(wallpaper_label)
+	var names := ["Windows 7 Hills", "Blue Aurora", "Golden Sunset"]
+	for i in range(names.size()):
+		var b := Button.new()
+		b.text = _tr(names[i])
+		b.position = Vector2(12 + i * 198, 155)
+		b.size = Vector2(188, 92)
+		b.add_theme_color_override("font_color", Color.WHITE)
+		var colors := [Color("#55b9ed"), Color("#172d68"), Color("#ef9a65")]
+		b.add_theme_stylebox_override("normal", _flat_style(colors[i], 8, Color("#ffffff"), 2))
+		b.add_theme_stylebox_override("hover", _flat_style(colors[i].lightened(0.18), 8, Color.WHITE, 2))
+		parent.add_child(b)
+		b.pressed.connect(func(): _set_wallpaper(i))
+	var note := Label.new()
+	note.text = "Settings are saved automatically." if current_language == "en" else "Настройки сохраняются автоматически."
+	note.position = Vector2(12, 285)
+	note.size = Vector2(560, 30)
+	note.add_theme_color_override("font_color", Color("#536777"))
+	parent.add_child(note)
+
+
+func _translate_existing_ui() -> void:
+	_translate_node(self)
+
+
+func _translate_node(node: Node) -> void:
+	if node is Label:
+		node.text = _tr(node.text)
+	elif node is Button:
+		node.text = _tr(node.text)
+	elif node is LineEdit:
+		node.placeholder_text = _tr(node.placeholder_text)
+	for child in node.get_children():
+		_translate_node(child)
+
+
+func _icon_color(kind: String) -> Color:
+	match kind:
+		"computer": return Color("#3d83ba")
+		"recycle": return Color("#4b9bca")
+		"control", "settings": return Color("#71899b")
+		"notepad": return Color("#e6f4fb")
+		"internet": return Color("#287fc2")
+		_: return Color("#4c91c5")
 
 
 func _add_heading(parent: Control, heading: String, sub: String) -> void:
