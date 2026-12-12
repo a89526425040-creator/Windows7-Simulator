@@ -1,18 +1,22 @@
 # Windows 7 Simulator
 
-A Godot 4 desktop simulation inspired by Windows 7. This is a game/simulation, not a copy of the Windows operating system.
+A PC desktop simulation inspired by Windows 7, built with Godot 4. This is a game/simulation, not a copy of the Windows operating system.
 
-## Run
+## Run locally
 1. Install Godot 4.x.
 2. Import this folder as a project.
 3. Press F6/F5 or click Run Project.
 
 ## Current prototype
-- Windows 7-inspired desktop and taskbar
-- Start menu
-- Desktop shortcuts
-- Welcome Center, Computer, Recycle Bin, Control Panel
-- Notepad, Calculator prototype, Paint canvas prototype, Command Prompt
+- Windows 7-inspired desktop, Start menu and taskbar
+- Desktop shortcuts and system clock
+- Welcome Center, Computer, Recycle Bin and Control Panel
+- Notepad, Calculator with basic expression evaluation, Paint placeholder and Command Prompt
+- Draggable windows, minimize/restore and maximize/restore
+- Taskbar buttons for opened windows
+
+## Validation
+GitHub Actions runs a headless Godot editor import/parse check on pushes and pull requests.
 
 ## Planned
-Aero-style draggable/resizable windows, functional file system, real calculator operations, personalization, notifications, and Windows export.
+Aero Glass visual polish, interactive Paint tools, simulated file browsing, personalization, notifications, and Windows executable export.
