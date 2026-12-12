@@ -3,10 +3,13 @@ extends Control
 const TASKBAR_H := 48.0
 var desktop: Control
 var taskbar: Panel
+var taskbar_apps: HBoxContainer
 var start_menu: Panel
 var windows: Array[Control] = []
 var window_count := 0
 var clock_label: Label
+var dragging_window: Control
+var drag_offset := Vector2.ZERO
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -21,6 +24,16 @@ func _ready() -> void:
 	timer.start()
 	_update_clock()
 
+func _input(event: InputEvent) -> void:
+	if dragging_window == null or not is_instance_valid(dragging_window):
+		return
+	if event is InputEventMouseMotion:
+		dragging_window.position = get_global_mouse_position() - drag_offset
+		dragging_window.position.x = clampf(dragging_window.position.x, 0.0, maxf(0.0, size.x - 180.0))
+		dragging_window.position.y = clampf(dragging_window.position.y, 0.0, maxf(0.0, size.y - TASKBAR_H - 42.0))
+	elif event is InputEventMouseButton and not event.pressed:
+		dragging_window = null
+
 func _build_desktop() -> void:
 	desktop = Control.new()
 	desktop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -28,15 +41,15 @@ func _build_desktop() -> void:
 	var bg := ColorRect.new()
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.color = Color("#0878b9")
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	desktop.add_child(bg)
-	# The blue desktop background is drawn with simple layered color panels.
-	var lower := ColorRect.new()
-	lower.anchor_top = 0.55
-	lower.anchor_right = 1.0
-	lower.anchor_bottom = 1.0
-	lower.color = Color("#064477")
-	lower.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	desktop.add_child(lower)
+	var glow := ColorRect.new()
+	glow.anchor_top = 0.48
+	glow.anchor_right = 1.0
+	glow.anchor_bottom = 1.0
+	glow.color = Color("#07518a")
+	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	desktop.add_child(glow)
 	var title := Label.new()
 	title.text = "Windows 7"
 	title.add_theme_font_size_override("font_size", 42)
@@ -80,7 +93,7 @@ func _build_taskbar() -> void:
 	taskbar.anchor_right = 1.0
 	taskbar.anchor_bottom = 1.0
 	taskbar.offset_top = -TASKBAR_H
-	taskbar.add_theme_stylebox_override("panel", _flat_style(Color(0.035, 0.12, 0.22, 0.88), 0, Color(0.48, 0.76, 0.95, 0.8)))
+	taskbar.add_theme_stylebox_override("panel", _flat_style(Color(0.035, 0.12, 0.22, 0.9), 0, Color(0.48, 0.76, 0.95, 0.8)))
 	add_child(taskbar)
 	var start := Button.new()
 	start.text = "⊞"
@@ -92,24 +105,29 @@ func _build_taskbar() -> void:
 	start.add_theme_stylebox_override("hover", _flat_style(Color(0.25, 0.65, 0.88, 0.9), 20, Color.WHITE))
 	taskbar.add_child(start)
 	start.pressed.connect(_toggle_start_menu)
+	taskbar_apps = HBoxContainer.new()
+	taskbar_apps.position = Vector2(76, 5)
+	taskbar_apps.size = Vector2(850, 38)
+	taskbar_apps.add_theme_constant_override("separation", 5)
+	taskbar.add_child(taskbar_apps)
 	clock_label = Label.new()
 	clock_label.anchor_left = 1.0
 	clock_label.anchor_right = 1.0
 	clock_label.offset_left = -92
 	clock_label.offset_right = -12
-	clock_label.offset_top = 7
-	clock_label.offset_bottom = 40
+	clock_label.offset_top = 4
+	clock_label.offset_bottom = 44
 	clock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	clock_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	clock_label.add_theme_color_override("font_color", Color.WHITE)
-	clock_label.add_theme_font_size_override("font_size", 13)
+	clock_label.add_theme_font_size_override("font_size", 12)
 	taskbar.add_child(clock_label)
 
 func _build_start_menu() -> void:
 	start_menu = Panel.new()
-	start_menu.position = Vector2(8, -430)
 	start_menu.size = Vector2(370, 420)
 	start_menu.visible = false
+	start_menu.z_index = 100
 	start_menu.add_theme_stylebox_override("panel", _flat_style(Color("#e8f1f8"), 10, Color("#6a9dc2"), 2))
 	add_child(start_menu)
 	var heading := Label.new()
@@ -124,8 +142,10 @@ func _build_start_menu() -> void:
 		["Command Prompt", "terminal"], ["File Explorer", "explorer"]
 	]
 	for i in range(apps.size()):
+		var app_name: String = apps[i][0]
+		var kind: String = apps[i][1]
 		var b := Button.new()
-		b.text = "   " + apps[i][0]
+		b.text = "   " + app_name
 		b.position = Vector2(16, 54 + i * 40)
 		b.size = Vector2(335, 36)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -133,19 +153,19 @@ func _build_start_menu() -> void:
 		b.add_theme_stylebox_override("normal", _flat_style(Color(1, 1, 1, 0.0), 5))
 		b.add_theme_stylebox_override("hover", _flat_style(Color("#c5e3f7"), 5, Color("#82b9df")))
 		start_menu.add_child(b)
-		var kind: String = apps[i][1]
 		b.pressed.connect(func(): start_menu.hide(); _launch_kind(kind))
 	var power := Button.new()
 	power.text = "Shut down"
 	power.position = Vector2(225, 370)
 	power.size = Vector2(125, 34)
 	start_menu.add_child(power)
-	power.pressed.connect(func(): _show_message("Shut Down", "It is now safe to turn off your computer."))
+	power.pressed.connect(func(): _show_message("Shut Down", "This is a simulation. Your computer has not been shut down."))
 
 func _toggle_start_menu() -> void:
 	start_menu.visible = not start_menu.visible
 	if start_menu.visible:
 		start_menu.position = Vector2(8, size.y - TASKBAR_H - start_menu.size.y)
+		start_menu.move_to_front()
 
 func _launch_kind(kind: String) -> void:
 	match kind:
@@ -163,23 +183,39 @@ func _open_window(title_text: String, kind: String) -> void:
 	window_count += 1
 	var win := Panel.new()
 	win.name = "Window" + str(window_count)
-	win.position = Vector2(180 + (window_count * 28) % 260, 80 + (window_count * 24) % 150)
+	win.position = Vector2(180 + (window_count * 28) % 260, 70 + (window_count * 24) % 150)
 	win.size = Vector2(650, 430)
-	win.add_theme_stylebox_override("panel", _flat_style(Color("#edf3f8"), 8, Color("#4e91bd"), 2))
+	win.z_index = window_count
+	win.add_theme_stylebox_override("panel", _flat_style(Color("#eaf3fa"), 8, Color("#4e91bd"), 2))
 	desktop.add_child(win)
 	windows.append(win)
+	win.set_meta("normal_position", win.position)
+	win.set_meta("normal_size", win.size)
+	win.set_meta("maximized", false)
 	var header := Panel.new()
 	header.position = Vector2(3, 3)
 	header.size = Vector2(644, 38)
-	header.add_theme_stylebox_override("panel", _flat_style(Color("#c9e5f7"), 7, Color("#8ab8d5")))
+	header.add_theme_stylebox_override("panel", _flat_style(Color(0.72, 0.87, 0.96, 0.94), 7, Color("#8ab8d5")))
 	win.add_child(header)
 	var title := Label.new()
 	title.text = title_text
 	title.position = Vector2(12, 4)
-	title.size = Vector2(500, 30)
+	title.size = Vector2(450, 30)
 	title.add_theme_color_override("font_color", Color("#18364c"))
 	title.add_theme_font_size_override("font_size", 15)
 	header.add_child(title)
+	var minimize := Button.new()
+	minimize.text = "—"
+	minimize.position = Vector2(536, 2)
+	minimize.size = Vector2(32, 28)
+	header.add_child(minimize)
+	minimize.pressed.connect(func(): _minimize_window(win))
+	var maximize := Button.new()
+	maximize.text = "□"
+	maximize.position = Vector2(570, 2)
+	maximize.size = Vector2(32, 28)
+	header.add_child(maximize)
+	maximize.pressed.connect(func(): _toggle_maximize(win))
 	var close := Button.new()
 	close.text = "×"
 	close.position = Vector2(605, 1)
@@ -189,22 +225,81 @@ func _open_window(title_text: String, kind: String) -> void:
 	close.add_theme_stylebox_override("normal", _flat_style(Color("#b83b35"), 5))
 	close.add_theme_stylebox_override("hover", _flat_style(Color("#e04b42"), 5))
 	header.add_child(close)
-	close.pressed.connect(func(): win.queue_free(); windows.erase(win))
+	close.pressed.connect(func(): _close_window(win))
+	header.gui_input.connect(func(event: InputEvent):
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+			if not bool(win.get_meta("maximized")):
+				dragging_window = win
+				drag_offset = get_global_mouse_position() - win.position
+			win.move_to_front()
+	)
+	win.gui_input.connect(func(event):
+		if event is InputEventMouseButton and event.pressed:
+			win.move_to_front()
+	)
 	var body := Control.new()
 	body.position = Vector2(12, 52)
 	body.size = Vector2(626, 365)
 	win.add_child(body)
 	_build_window_content(body, kind)
-	win.gui_input.connect(func(event): 
-		if event is InputEventMouseButton and event.pressed:
+	_add_taskbar_button(win, title_text)
+
+func _add_taskbar_button(win: Control, title_text: String) -> void:
+	var b := Button.new()
+	b.text = title_text
+	b.custom_minimum_size = Vector2(112, 32)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	b.add_theme_font_size_override("font_size", 11)
+	b.add_theme_color_override("font_color", Color.WHITE)
+	b.add_theme_stylebox_override("normal", _flat_style(Color(0.12, 0.32, 0.48, 0.8), 4, Color("#6a9fc1")))
+	b.add_theme_stylebox_override("hover", _flat_style(Color(0.2, 0.48, 0.68, 0.95), 4, Color.WHITE))
+	taskbar_apps.add_child(b)
+	b.pressed.connect(func():
+		if not is_instance_valid(win):
+			return
+		if win.visible:
+			_minimize_window(win)
+		else:
+			win.show()
 			win.move_to_front()
 	)
+
+func _minimize_window(win: Control) -> void:
+	win.hide()
+
+func _toggle_maximize(win: Control) -> void:
+	if bool(win.get_meta("maximized")):
+		win.position = win.get_meta("normal_position")
+		win.size = win.get_meta("normal_size")
+		win.set_meta("maximized", false)
+	else:
+		win.set_meta("normal_position", win.position)
+		win.set_meta("normal_size", win.size)
+		win.position = Vector2.ZERO
+		win.size = Vector2(size.x, size.y - TASKBAR_H)
+		win.set_meta("maximized", true)
+	win.move_to_front()
+
+func _close_window(win: Control) -> void:
+	windows.erase(win)
+	for child in taskbar_apps.get_children():
+		if child is Button and child.text == _window_title(win):
+			child.queue_free()
+	win.queue_free()
+
+func _window_title(win: Control) -> String:
+	for child in win.get_children():
+		if child is Panel:
+			for item in child.get_children():
+				if item is Label:
+					return item.text
+	return ""
 
 func _build_window_content(body: Control, kind: String) -> void:
 	match kind:
 		"welcome":
 			_add_heading(body, "Welcome to Windows 7", "A new, simpler way to use your PC.")
-			_add_info(body, "This is the first playable desktop build. Open the Start menu to explore the included apps.")
+			_add_info(body, "Explore the desktop, Start menu and built-in applications. This is an interactive desktop simulation, not a real operating system.")
 		"computer":
 			_add_heading(body, "Computer", "Hard Disk Drives")
 			_add_drive(body, "Local Disk (C:)", 85, 100)
@@ -213,7 +308,7 @@ func _build_window_content(body: Control, kind: String) -> void:
 			_add_heading(body, "Recycle Bin", "The Recycle Bin is empty.")
 		"control":
 			_add_heading(body, "Control Panel", "Adjust your computer's settings")
-			_add_app_button(body, "Personalization", "Change desktop appearance", func(): _show_message("Personalization", "Theme and wallpaper settings will be added next."))
+			_add_app_button(body, "Personalization", "Change desktop appearance", func(): _show_message("Personalization", "Theme and wallpaper settings are planned for the next update."))
 			_add_app_button(body, "System and Security", "Review your computer status", func(): _show_message("System", "Windows 7 Simulator\nMemory: simulated\nSystem type: 64-bit"))
 			_add_app_button(body, "User Accounts", "Manage user accounts", func(): _show_message("User Accounts", "Local game profile"))
 		"notepad":
@@ -226,12 +321,13 @@ func _build_window_content(body: Control, kind: String) -> void:
 		"calculator":
 			_build_calculator(body)
 		"paint":
-			_add_heading(body, "Paint", "Paint canvas (basic prototype)")
+			_add_heading(body, "Paint", "A simple white drawing area")
 			var canvas := ColorRect.new()
 			canvas.position = Vector2(8, 65)
 			canvas.size = Vector2(580, 260)
 			canvas.color = Color.WHITE
 			body.add_child(canvas)
+			_add_info(body, "Drawing tools are coming in a later update.")
 		"terminal":
 			var terminal := TextEdit.new()
 			terminal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -293,28 +389,40 @@ func _build_calculator(parent: Control) -> void:
 	parent.add_child(display)
 	var keys := ["7","8","9","÷","4","5","6","×","1","2","3","−","0",".","C","+","="]
 	for i in range(keys.size()):
+		var key: String = keys[i]
 		var b := Button.new()
-		b.text = keys[i]
+		b.text = key
 		b.position = Vector2(12 + (i % 4) * 70, 70 + int(i / 4) * 58)
 		b.size = Vector2(62, 50)
 		parent.add_child(b)
-		b.pressed.connect(func(): _calculator_key(display, keys[i]))
+		b.pressed.connect(func(): _calculator_key(display, key))
 
 func _calculator_key(display: LineEdit, key: String) -> void:
 	if key == "C":
 		display.text = "0"
 	elif key == "=":
-		display.text = "Calculator: use +, -, *, / in the next update"
+		var expression_text := display.text.replace("×", "*").replace("÷", "/").replace("−", "-")
+		var expression := Expression.new()
+		var parse_error := expression.parse(expression_text)
+		if parse_error != OK:
+			display.text = "Error"
+			return
+		var result = expression.execute()
+		if expression.has_execute_failed() or (typeof(result) != TYPE_FLOAT and typeof(result) != TYPE_INT):
+			display.text = "Error"
+		else:
+			display.text = str(result)
 	else:
-		if display.text == "0": display.text = key
-		else: display.text += key
+		if display.text == "0" or display.text == "Error":
+			display.text = key
+		else:
+			display.text += key
 
 func _show_message(title_text: String, message: String) -> void:
 	var dialog := AcceptDialog.new()
 	dialog.title = title_text
 	dialog.dialog_text = message
 	add_child(dialog)
-	dialog.confirmed.connect(func(): dialog.queue_free())
 	dialog.popup_centered()
 
 func _update_clock() -> void:
