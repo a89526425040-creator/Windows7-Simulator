@@ -1,4 +1,4 @@
-name: Build Windows and Android
+name: Build Windows PC
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build:
-    name: Export Windows and Android
+    name: Export Windows PC
     runs-on: ubuntu-latest
     container:
       image: barichello/godot-ci:4.3
@@ -26,34 +26,6 @@ jobs:
           unzip -q /tmp/godot-templates.tpz -d /tmp/godot-templates
           cp -a /tmp/godot-templates/templates/. "$HOME/.local/share/godot/export_templates/4.3.stable/"
 
-      - name: Configure Android build environment
-        run: |
-          apt-get update -qq
-          apt-get install -y -qq openjdk-17-jdk
-          yes | sdkmanager --licenses >/dev/null
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
-          JAVA_HOME="$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")"
-          SDK_ANDROID_JAR="$(find / -path "*/platforms/android-35/android.jar" -print -quit 2>/dev/null)"
-          test -n "$SDK_ANDROID_JAR"
-          ANDROID_HOME="$(dirname "$(dirname "$SDK_ANDROID_JAR")")"
-          export JAVA_HOME ANDROID_HOME
-          export ANDROID_SDK_ROOT="$ANDROID_HOME"
-          echo "Detected Android SDK: $ANDROID_HOME"
-          mkdir -p "$HOME/.config/godot" "$HOME/.android"
-          keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-          cat > "$HOME/.config/godot/editor_settings-4.tres" <<EOF
-          [gd_resource type="EditorSettings" format=3]
-
-          [resource]
-          export/android/java_sdk_path = "$JAVA_HOME"
-          export/android/android_sdk_path = "$ANDROID_HOME"
-          export/android/debug_keystore = "$HOME/.android/debug.keystore"
-          export/android/debug_keystore_user = "androiddebugkey"
-          export/android/debug_keystore_pass = "android"
-          EOF
-          java -version
-          sdkmanager --list_installed | grep -E "platforms;android-35|build-tools;35.0.0"
-
       - name: Verify project
         run: godot --headless --editor --path . --quit
 
@@ -61,22 +33,11 @@ jobs:
         run: |
           mkdir -p build/windows
           godot --headless --path . --export-release "Windows Desktop" build/windows/Windows7-Simulator.exe
-
-      - name: Export Android APK
-        run: |
-          mkdir -p build/android
-          godot --headless --path . --export-debug "Android" build/android/Windows7-Simulator.apk
+          test -s build/windows/Windows7-Simulator.exe
 
       - name: Upload Windows build
         uses: actions/upload-artifact@v4
         with:
           name: Windows7-Simulator-Windows
           path: build/windows/
-          if-no-files-found: error
-
-      - name: Upload Android APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Windows7-Simulator-Android
-          path: build/android/*.apk
           if-no-files-found: error
