@@ -1,0 +1,46 @@
+name: Build Windows and Android
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Export Windows and Android
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify project
+        run: godot --headless --editor --path . --quit
+
+      - name: Export Windows
+        run: |
+          mkdir -p build/windows
+          godot --headless --path . --export-release "Windows Desktop" build/windows/Windows7-Simulator.exe
+
+      - name: Export Android APK
+        run: |
+          mkdir -p build/android
+          godot --headless --path . --export-debug "Android" build/android/Windows7-Simulator.apk
+
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Windows7-Simulator-Windows
+          path: build/windows/
+          if-no-files-found: error
+
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Windows7-Simulator-Android
+          path: build/android/*.apk
+          if-no-files-found: error
