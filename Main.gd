@@ -60,6 +60,7 @@ func _build_desktop() -> void:
 	_add_desktop_icon("Recycle Bin", "recycle", Vector2(28, 190))
 	_add_desktop_icon("Control Panel", "control", Vector2(28, 280))
 	_add_desktop_icon("Notepad", "notepad", Vector2(28, 370))
+	_add_desktop_icon("Internet", "internet", Vector2(28, 460))
 
 func _add_desktop_icon(caption: String, kind: String, pos: Vector2) -> void:
 	var holder := VBoxContainer.new()
@@ -125,7 +126,7 @@ func _build_taskbar() -> void:
 
 func _build_start_menu() -> void:
 	start_menu = Panel.new()
-	start_menu.size = Vector2(370, 420)
+	start_menu.size = Vector2(370, 470)
 	start_menu.visible = false
 	start_menu.z_index = 100
 	start_menu.add_theme_stylebox_override("panel", _flat_style(Color("#e8f1f8"), 10, Color("#6a9dc2"), 2))
@@ -139,7 +140,7 @@ func _build_start_menu() -> void:
 	var apps := [
 		["Getting Started", "welcome"], ["Computer", "computer"], ["Control Panel", "control"],
 		["Notepad", "notepad"], ["Calculator", "calculator"], ["Paint", "paint"],
-		["Command Prompt", "terminal"], ["File Explorer", "explorer"]
+		["Command Prompt", "terminal"], ["File Explorer", "explorer"], ["Internet Explorer", "internet"]
 	]
 	for i in range(apps.size()):
 		var app_name: String = apps[i][0]
@@ -156,7 +157,7 @@ func _build_start_menu() -> void:
 		b.pressed.connect(func(): start_menu.hide(); _launch_kind(kind))
 	var power := Button.new()
 	power.text = "Shut down"
-	power.position = Vector2(225, 370)
+	power.position = Vector2(225, 420)
 	power.size = Vector2(125, 34)
 	start_menu.add_child(power)
 	power.pressed.connect(func(): _show_message("Shut Down", "This is a simulation. Your computer has not been shut down."))
@@ -176,6 +177,7 @@ func _launch_kind(kind: String) -> void:
 		"calculator": _open_window("Calculator", "calculator")
 		"paint": _open_window("Paint", "paint")
 		"terminal": _open_window("Command Prompt", "terminal")
+		"internet": _open_window("Internet Explorer", "internet")
 		_: _open_window("Welcome Center", "welcome")
 	start_menu.hide()
 
@@ -328,6 +330,8 @@ func _build_window_content(body: Control, kind: String) -> void:
 			canvas.color = Color.WHITE
 			body.add_child(canvas)
 			_add_info(body, "Drawing tools are coming in a later update.")
+		"internet":
+			_build_browser(body)
 		"terminal":
 			var terminal := TextEdit.new()
 			terminal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -335,6 +339,111 @@ func _build_window_content(body: Control, kind: String) -> void:
 			terminal.add_theme_color_override("font_color", Color("#a8f0a8"))
 			terminal.add_theme_color_override("background_color", Color.BLACK)
 			body.add_child(terminal)
+
+func _build_browser(parent: Control) -> void:
+	var toolbar := Panel.new()
+	toolbar.size = Vector2(610, 48)
+	toolbar.add_theme_stylebox_override("panel", _flat_style(Color("#d7e8f4"), 4, Color("#9bbbd0")))
+	parent.add_child(toolbar)
+
+	var back := Button.new()
+	back.text = "←"
+	back.position = Vector2(6, 7)
+	back.size = Vector2(36, 32)
+	toolbar.add_child(back)
+	back.pressed.connect(func(): _show_message("Internet Explorer", "Use the address bar to open a website in your default browser."))
+
+	var address := LineEdit.new()
+	address.position = Vector2(48, 7)
+	address.size = Vector2(445, 32)
+	address.placeholder_text = "Enter a website address (for example: wikipedia.org)"
+	address.text = "https://www.google.com"
+	address.add_theme_color_override("font_color", Color("#203040"))
+	toolbar.add_child(address)
+
+	var go := Button.new()
+	go.text = "Go"
+	go.position = Vector2(500, 7)
+	go.size = Vector2(48, 32)
+	toolbar.add_child(go)
+	go.pressed.connect(func(): _open_browser_address(address.text))
+	address.text_submitted.connect(func(value: String): _open_browser_address(value))
+
+	var home := Button.new()
+	home.text = "⌂"
+	home.position = Vector2(554, 7)
+	home.size = Vector2(48, 32)
+	toolbar.add_child(home)
+	home.pressed.connect(func():
+		address.text = "https://www.google.com"
+		_open_browser_address(address.text)
+	)
+
+	var page := Panel.new()
+	page.position = Vector2(0, 56)
+	page.size = Vector2(610, 295)
+	page.add_theme_stylebox_override("panel", _flat_style(Color.WHITE, 4, Color("#c4d5e0")))
+	parent.add_child(page)
+
+	var logo := Label.new()
+	logo.text = "Internet"
+	logo.position = Vector2(18, 22)
+	logo.size = Vector2(570, 56)
+	logo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	logo.add_theme_font_size_override("font_size", 34)
+	logo.add_theme_color_override("font_color", Color("#2677b8"))
+	page.add_child(logo)
+
+	var subtitle := Label.new()
+	subtitle.text = "Search the web with Google"
+	subtitle.position = Vector2(18, 84)
+	subtitle.size = Vector2(570, 28)
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.add_theme_font_size_override("font_size", 16)
+	subtitle.add_theme_color_override("font_color", Color("#40596b"))
+	page.add_child(subtitle)
+
+	var search := LineEdit.new()
+	search.position = Vector2(75, 132)
+	search.size = Vector2(460, 38)
+	search.placeholder_text = "Search Google..."
+	search.add_theme_color_override("font_color", Color("#202020"))
+	page.add_child(search)
+
+	var search_button := Button.new()
+	search_button.text = "Google Search"
+	search_button.position = Vector2(225, 184)
+	search_button.size = Vector2(160, 38)
+	page.add_child(search_button)
+	search_button.pressed.connect(func(): _google_search(search.text))
+	search.text_submitted.connect(func(value: String): _google_search(value))
+
+	var hint := Label.new()
+	hint.text = "Web pages open in your computer's default browser."
+	hint.position = Vector2(20, 244)
+	hint.size = Vector2(570, 24)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.add_theme_font_size_override("font_size", 11)
+	hint.add_theme_color_override("font_color", Color("#687d8c"))
+	page.add_child(hint)
+
+func _google_search(query: String) -> void:
+	var cleaned := query.strip_edges()
+	if cleaned.is_empty():
+		_show_message("Google", "Type something to search for.")
+		return
+	OS.shell_open("https://www.google.com/search?q=" + cleaned.uri_encode())
+
+func _open_browser_address(address_text: String) -> void:
+	var target := address_text.strip_edges()
+	if target.is_empty():
+		return
+	if not target.begins_with("https://") and not target.begins_with("http://"):
+		target = "https://" + target
+	if target.contains(" "):
+		_show_message("Internet Explorer", "Please enter a valid web address.")
+		return
+	OS.shell_open(target)
 
 func _add_heading(parent: Control, heading: String, sub: String) -> void:
 	var h := Label.new()
@@ -431,6 +540,7 @@ func _update_clock() -> void:
 
 func _icon_text(kind: String) -> String:
 	match kind:
+		"internet": return "e"
 		"computer": return "▣"
 		"recycle": return "♲"
 		"control": return "⚙"
