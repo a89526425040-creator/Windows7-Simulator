@@ -1,6 +1,7 @@
 extends Control
 
 const TASKBAR_H := 48.0
+const AI_API_URL := "https://windows7-simulator-ai-a895264.onrender.com/chat"
 var desktop: Control
 var taskbar: Panel
 var taskbar_apps: HBoxContainer
@@ -20,6 +21,7 @@ var wallpaper_hills: Array[Polygon2D] = []
 var answer_request: HTTPRequest
 var answer_stage := ""
 var answer_query := ""
+var chat_history: Array[Dictionary] = []
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -569,112 +571,176 @@ func _google_search(query: String) -> void:
 	var cleaned := query.strip_edges()
 	if cleaned.is_empty() or not is_instance_valid(browser_page):
 		return
-	answer_query = cleaned
-	for child in browser_page.get_children():
-		child.queue_free()
-	var heading := Label.new()
-	heading.text = "Internet answer"
-	heading.position = Vector2(18, 12)
-	heading.size = Vector2(570, 38)
-	heading.add_theme_font_size_override("font_size", 25)
-	heading.add_theme_color_override("font_color", Color("#4285f4"))
-	browser_page.add_child(heading)
-	var status := Label.new()
-	status.text = "Searching the internet…"
-	status.position = Vector2(20, 62)
-	status.size = Vector2(565, 100)
-	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	status.add_theme_color_override("font_color", Color("#3c4043"))
-	browser_page.add_child(status)
-	var back := Button.new()
-	back.text = "Back to Google"
-	back.position = Vector2(20, 245)
-	back.size = Vector2(140, 36)
-	browser_page.add_child(back)
-	back.pressed.connect(_browser_home)
+	_send_ai_message(cleaned)
+
+
+func _send_ai_message(message: String) -> void:
+	if is_instance_valid(answer_request):
+		return
+	answer_query = message
+	chat_history.append({"role": "user", "content": message})
+	_show_chat_view("Gemini is thinking…" if current_language == "en" else "Gemini готовит ответ…")
 
 	answer_request = HTTPRequest.new()
-	answer_request.timeout = 20.0
-	answer_request.body_size_limit = 2 * 1024 * 1024
+	answer_request.timeout = 100.0
+	answer_request.body_size_limit = 3 * 1024 * 1024
 	add_child(answer_request)
-	answer_stage = "search"
 	answer_request.request_completed.connect(_on_answer_request_completed)
-	var language_code := "ru" if current_language == "ru" else "en"
-	var url := "https://" + language_code + ".wikipedia.org/w/api.php?action=query&list=search&srsearch=" + cleaned.uri_encode() + "&format=json&utf8=1"
-	var error := answer_request.request(url)
+
+	var history_for_request: Array = chat_history.duplicate()
+	history_for_request.pop_back()
+	var payload := {
+		"message": message,
+		"language": current_language,
+		"history": history_for_request
+	}
+	var headers := PackedStringArray(["Content-Type: application/json"])
+	var error := answer_request.request(
+		AI_API_URL,
+		headers,
+		HTTPClient.METHOD_POST,
+		JSON.stringify(payload)
+	)
 	if error != OK:
-		status.text = "Could not start the internet request. Check your connection."
+		if is_instance_valid(answer_request):
+			answer_request.queue_free()
+		answer_request = null
+		chat_history.append({
+			"role": "assistant",
+			"content": "Не удалось подключиться к ИИ-серверу. Проверьте адрес сервера и подключение к интернету." if current_language == "ru" else "Could not connect to the AI server. Check the server address and your internet connection.",
+			"sources": []
+		})
+		_show_chat_view()
 
 
 func _on_answer_request_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
-	if not is_instance_valid(browser_page):
-		if is_instance_valid(answer_request):
-			answer_request.queue_free()
-		return
-	if result != HTTPRequest.RESULT_SUCCESS or response_code < 200 or response_code >= 300:
-		_show_answer_text("The internet request failed. Check your connection and try again.", "")
-		return
-	var parsed = JSON.parse_string(body.get_string_from_utf8())
-	if typeof(parsed) != TYPE_DICTIONARY:
-		_show_answer_text("The website returned an unreadable response.", "")
-		return
-	if answer_stage == "search":
-		var query_data: Dictionary = parsed.get("query", {})
-		var results: Array = query_data.get("search", [])
-		if results.is_empty():
-			_show_answer_text("No matching article was found. Try a different question.", "")
-			return
-		var page_title := str(results[0].get("title", ""))
-		answer_stage = "summary"
-		var language_code := "ru" if current_language == "ru" else "en"
-		var summary_url := "https://" + language_code + ".wikipedia.org/api/rest_v1/page/summary/" + page_title.uri_encode()
-		var request_error := answer_request.request(summary_url)
-		if request_error != OK:
-			_show_answer_text("Could not load the article summary.", "")
-	elif answer_stage == "summary":
-		var answer := str(parsed.get("extract", ""))
-		var source := str(parsed.get("content_urls", {}).get("desktop", {}).get("page", ""))
-		if answer.is_empty():
-			answer = "An article was found, but it does not contain a short summary."
-		_show_answer_text(answer, source)
-
-
-func _show_answer_text(answer: String, source: String) -> void:
 	if is_instance_valid(answer_request):
 		answer_request.queue_free()
-		answer_request = null
+	answer_request = null
+	if not is_instance_valid(browser_page):
+		return
+
+	if result != HTTPRequest.RESULT_SUCCESS:
+		chat_history.append({
+			"role": "assistant",
+			"content": "Не удалось связаться с сервером. Возможно, он ещё запускается." if current_language == "ru" else "Could not reach the server. It may still be starting.",
+			"sources": []
+		})
+		_show_chat_view()
+		return
+
+	var parsed = JSON.parse_string(body.get_string_from_utf8())
+	if typeof(parsed) != TYPE_DICTIONARY:
+		chat_history.append({"role": "assistant", "content": "Сервер вернул непонятный ответ." if current_language == "ru" else "The server returned an unreadable response.", "sources": []})
+		_show_chat_view()
+		return
+
+	if response_code < 200 or response_code >= 300 or not bool(parsed.get("ok", false)):
+		var detail := str(parsed.get("detail", "Unknown server error"))
+		chat_history.append({"role": "assistant", "content": detail, "sources": []})
+		_show_chat_view()
+		return
+
+	var answer := str(parsed.get("answer", "")).strip_edges()
+	var sources: Array = parsed.get("sources", [])
+	if answer.is_empty():
+		answer = "ИИ не вернул текст. Попробуйте задать вопрос ещё раз." if current_language == "ru" else "The AI returned no text. Please try again."
+	chat_history.append({"role": "assistant", "content": answer, "sources": sources})
+	_show_chat_view()
+
+
+func _show_chat_view(status_text: String = "") -> void:
+	if not is_instance_valid(browser_page):
+		return
 	for child in browser_page.get_children():
 		child.queue_free()
+
 	var heading := Label.new()
-	heading.text = "Answer from the internet"
-	heading.position = Vector2(18, 12)
-	heading.size = Vector2(570, 36)
-	heading.add_theme_font_size_override("font_size", 23)
+	heading.text = "Gemini AI"
+	heading.position = Vector2(14, 8)
+	heading.size = Vector2(360, 32)
+	heading.add_theme_font_size_override("font_size", 22)
 	heading.add_theme_color_override("font_color", Color("#4285f4"))
 	browser_page.add_child(heading)
-	var answer_label := Label.new()
-	answer_label.text = answer
-	answer_label.position = Vector2(20, 58)
-	answer_label.size = Vector2(565, 150)
-	answer_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	answer_label.add_theme_color_override("font_color", Color("#202124"))
-	browser_page.add_child(answer_label)
-	if not source.is_empty():
-		var source_label := Label.new()
-		source_label.text = "Source: " + source
-		source_label.position = Vector2(20, 213)
-		source_label.size = Vector2(565, 28)
-		source_label.add_theme_font_size_override("font_size", 10)
-		source_label.add_theme_color_override("font_color", Color("#1a73e8"))
-		browser_page.add_child(source_label)
-	var back := Button.new()
-	back.text = "Back to Google"
-	back.position = Vector2(20, 260)
-	back.size = Vector2(140, 32)
-	browser_page.add_child(back)
-	back.pressed.connect(_browser_home)
 
+	var new_chat := Button.new()
+	new_chat.text = "New chat" if current_language == "en" else "Новый чат"
+	new_chat.position = Vector2(478, 8)
+	new_chat.size = Vector2(118, 30)
+	browser_page.add_child(new_chat)
+	new_chat.pressed.connect(func():
+		if is_instance_valid(answer_request):
+			answer_request.cancel_request()
+			answer_request.queue_free()
+			answer_request = null
+		chat_history.clear()
+		_browser_home()
+	)
 
+	var scroll := ScrollContainer.new()
+	scroll.position = Vector2(10, 44)
+	scroll.size = Vector2(590, 190)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	browser_page.add_child(scroll)
+
+	var messages := VBoxContainer.new()
+	messages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	messages.add_theme_constant_override("separation", 8)
+	scroll.add_child(messages)
+
+	for item in chat_history:
+		var role := str(item.get("role", "assistant"))
+		var name := ("Вы" if current_language == "ru" else "You") if role == "user" else "Gemini"
+		var role_label := Label.new()
+		role_label.text = name
+		role_label.add_theme_font_size_override("font_size", 12)
+		role_label.add_theme_color_override("font_color", Color("#4285f4") if role == "assistant" else Color("#64748b"))
+		messages.add_child(role_label)
+
+		var message_label := Label.new()
+		message_label.text = str(item.get("content", ""))
+		message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		message_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		message_label.custom_minimum_size = Vector2(560, 0)
+		message_label.add_theme_color_override("font_color", Color("#202124"))
+		messages.add_child(message_label)
+
+		var sources: Array = item.get("sources", [])
+		for source in sources:
+			if typeof(source) != TYPE_DICTIONARY:
+				continue
+			var source_label := Label.new()
+			source_label.text = "Источник: " + str(source.get("title", source.get("url", ""))) + "\n" + str(source.get("url", "")) if current_language == "ru" else "Source: " + str(source.get("title", source.get("url", ""))) + "\n" + str(source.get("url", ""))
+			source_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			source_label.custom_minimum_size = Vector2(560, 0)
+			source_label.add_theme_font_size_override("font_size", 10)
+			source_label.add_theme_color_override("font_color", Color("#1a73e8"))
+			messages.add_child(source_label)
+
+	if not status_text.is_empty():
+		var status := Label.new()
+		status.text = status_text
+		status.add_theme_font_size_override("font_size", 12)
+		status.add_theme_color_override("font_color", Color("#64748b"))
+		messages.add_child(status)
+
+	var input := LineEdit.new()
+	input.position = Vector2(10, 242)
+	input.size = Vector2(482, 34)
+	input.placeholder_text = "Ask Gemini…" if current_language == "en" else "Задайте вопрос Gemini…"
+	input.add_theme_color_override("font_color", Color("#202124"))
+	input.add_theme_stylebox_override("normal", _flat_style(Color.WHITE, 8, Color("#cbd5e1")))
+	browser_page.add_child(input)
+
+	var send := Button.new()
+	send.text = "Send" if current_language == "en" else "Отправить"
+	send.position = Vector2(500, 242)
+	send.size = Vector2(98, 34)
+	send.add_theme_color_override("font_color", Color.WHITE)
+	send.add_theme_stylebox_override("normal", _flat_style(Color("#1a73e8"), 7))
+	browser_page.add_child(send)
+	send.pressed.connect(func(): _send_ai_message(input.text))
+	input.text_submitted.connect(func(value: String): _send_ai_message(value))
 
 func _load_preferences() -> void:
 	var config := ConfigFile.new()
