@@ -10,6 +10,9 @@ var window_count := 0
 var clock_label: Label
 var dragging_window: Control
 var drag_offset := Vector2.ZERO
+var browser_page: Control
+var browser_search: LineEdit
+var browser_signed_in := ""
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -343,7 +346,7 @@ func _build_window_content(body: Control, kind: String) -> void:
 func _build_browser(parent: Control) -> void:
 	var toolbar := Panel.new()
 	toolbar.size = Vector2(610, 48)
-	toolbar.add_theme_stylebox_override("panel", _flat_style(Color("#d7e8f4"), 4, Color("#9bbbd0")))
+	toolbar.add_theme_stylebox_override("panel", _flat_style(Color("#e8edf5"), 4, Color("#cbd5e1")))
 	parent.add_child(toolbar)
 
 	var back := Button.new()
@@ -351,99 +354,252 @@ func _build_browser(parent: Control) -> void:
 	back.position = Vector2(6, 7)
 	back.size = Vector2(36, 32)
 	toolbar.add_child(back)
-	back.pressed.connect(func(): _show_message("Internet Explorer", "Use the address bar to open a website in your default browser."))
+	back.pressed.connect(_browser_home)
 
 	var address := LineEdit.new()
 	address.position = Vector2(48, 7)
-	address.size = Vector2(445, 32)
-	address.placeholder_text = "Enter a website address (for example: wikipedia.org)"
+	address.size = Vector2(455, 32)
 	address.text = "https://www.google.com"
-	address.add_theme_color_override("font_color", Color("#203040"))
+	address.editable = false
+	address.add_theme_color_override("font_color", Color("#334155"))
 	toolbar.add_child(address)
-
-	var go := Button.new()
-	go.text = "Go"
-	go.position = Vector2(500, 7)
-	go.size = Vector2(48, 32)
-	toolbar.add_child(go)
-	go.pressed.connect(func(): _open_browser_address(address.text))
-	address.text_submitted.connect(func(value: String): _open_browser_address(value))
 
 	var home := Button.new()
 	home.text = "⌂"
 	home.position = Vector2(554, 7)
 	home.size = Vector2(48, 32)
 	toolbar.add_child(home)
-	home.pressed.connect(func():
-		address.text = "https://www.google.com"
-		_open_browser_address(address.text)
-	)
+	home.pressed.connect(_browser_home)
 
-	var page := Panel.new()
-	page.position = Vector2(0, 56)
-	page.size = Vector2(610, 295)
-	page.add_theme_stylebox_override("panel", _flat_style(Color.WHITE, 4, Color("#c4d5e0")))
-	parent.add_child(page)
+	browser_page = Panel.new()
+	browser_page.position = Vector2(0, 56)
+	browser_page.size = Vector2(610, 295)
+	browser_page.add_theme_stylebox_override("panel", _flat_style(Color.WHITE, 4, Color("#d6dce5")))
+	parent.add_child(browser_page)
+	_browser_home()
+
+
+func _browser_home() -> void:
+	if not is_instance_valid(browser_page):
+		return
+	for child in browser_page.get_children():
+		child.queue_free()
+
+	var sign_in := Button.new()
+	sign_in.text = "Sign in" if browser_signed_in.is_empty() else browser_signed_in
+	sign_in.position = Vector2(490, 12)
+	sign_in.size = Vector2(105, 34)
+	sign_in.add_theme_color_override("font_color", Color("#ffffff"))
+	sign_in.add_theme_stylebox_override("normal", _flat_style(Color("#1a73e8"), 18))
+	sign_in.add_theme_stylebox_override("hover", _flat_style(Color("#1765cc"), 18))
+	browser_page.add_child(sign_in)
+	sign_in.pressed.connect(func(): _browser_auth(false))
 
 	var logo := Label.new()
-	logo.text = "Internet"
-	logo.position = Vector2(18, 22)
-	logo.size = Vector2(570, 56)
+	logo.text = "Google"
+	logo.position = Vector2(20, 54)
+	logo.size = Vector2(570, 62)
 	logo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	logo.add_theme_font_size_override("font_size", 34)
-	logo.add_theme_color_override("font_color", Color("#2677b8"))
-	page.add_child(logo)
-
-	var subtitle := Label.new()
-	subtitle.text = "Search the web with Google"
-	subtitle.position = Vector2(18, 84)
-	subtitle.size = Vector2(570, 28)
-	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	subtitle.add_theme_font_size_override("font_size", 16)
-	subtitle.add_theme_color_override("font_color", Color("#40596b"))
-	page.add_child(subtitle)
+	logo.add_theme_font_size_override("font_size", 48)
+	logo.add_theme_color_override("font_color", Color("#4285f4"))
+	browser_page.add_child(logo)
 
 	var search := LineEdit.new()
-	search.position = Vector2(75, 132)
-	search.size = Vector2(460, 38)
-	search.placeholder_text = "Search Google..."
-	search.add_theme_color_override("font_color", Color("#202020"))
-	page.add_child(search)
+	search.position = Vector2(70, 135)
+	search.size = Vector2(470, 42)
+	search.placeholder_text = "Search Google or type a URL"
+	search.add_theme_color_override("font_color", Color("#202124"))
+	search.add_theme_stylebox_override("normal", _flat_style(Color.WHITE, 22, Color("#dfe1e5")))
+	search.add_theme_stylebox_override("focus", _flat_style(Color.WHITE, 22, Color("#9aa0a6")))
+	browser_page.add_child(search)
+	browser_search = search
 
 	var search_button := Button.new()
 	search_button.text = "Google Search"
-	search_button.position = Vector2(225, 184)
-	search_button.size = Vector2(160, 38)
-	page.add_child(search_button)
+	search_button.position = Vector2(175, 194)
+	search_button.size = Vector2(125, 36)
+	search_button.add_theme_color_override("font_color", Color("#3c4043"))
+	search_button.add_theme_stylebox_override("normal", _flat_style(Color("#f8f9fa"), 5, Color("#f8f9fa")))
+	search_button.add_theme_stylebox_override("hover", _flat_style(Color("#f1f3f4"), 5, Color("#dadce0")))
+	browser_page.add_child(search_button)
 	search_button.pressed.connect(func(): _google_search(search.text))
 	search.text_submitted.connect(func(value: String): _google_search(value))
 
-	var hint := Label.new()
-	hint.text = "Web pages open in your computer's default browser."
-	hint.position = Vector2(20, 244)
-	hint.size = Vector2(570, 24)
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.add_theme_font_size_override("font_size", 11)
-	hint.add_theme_color_override("font_color", Color("#687d8c"))
-	page.add_child(hint)
+	var lucky := Button.new()
+	lucky.text = "I'm Feeling Lucky"
+	lucky.position = Vector2(310, 194)
+	lucky.size = Vector2(125, 36)
+	lucky.add_theme_color_override("font_color", Color("#3c4043"))
+	lucky.add_theme_stylebox_override("normal", _flat_style(Color("#f8f9fa"), 5, Color("#f8f9fa")))
+	lucky.add_theme_stylebox_override("hover", _flat_style(Color("#f1f3f4"), 5, Color("#dadce0")))
+	browser_page.add_child(lucky)
+	lucky.pressed.connect(func(): _google_search(search.text))
+
+	var footer := Label.new()
+	footer.text = "Google-style desktop demo"
+	footer.position = Vector2(12, 263)
+	footer.size = Vector2(586, 22)
+	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	footer.add_theme_font_size_override("font_size", 11)
+	footer.add_theme_color_override("font_color", Color("#70757a"))
+	browser_page.add_child(footer)
+
+
+func _browser_auth(show_register: bool) -> void:
+	if not is_instance_valid(browser_page):
+		return
+	for child in browser_page.get_children():
+		child.queue_free()
+
+	var heading := Label.new()
+	heading.text = "Create your account" if show_register else "Sign in"
+	heading.position = Vector2(30, 18)
+	heading.size = Vector2(550, 34)
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_font_size_override("font_size", 25)
+	heading.add_theme_color_override("font_color", Color("#202124"))
+	browser_page.add_child(heading)
+
+	var subtitle := Label.new()
+	subtitle.text = "This account belongs only to this simulator."
+	subtitle.position = Vector2(30, 54)
+	subtitle.size = Vector2(550, 24)
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.add_theme_color_override("font_color", Color("#5f6368"))
+	browser_page.add_child(subtitle)
+
+	var username := LineEdit.new()
+	username.position = Vector2(145, 91)
+	username.size = Vector2(320, 36)
+	username.placeholder_text = "Email or username"
+	username.add_theme_color_override("font_color", Color("#202124"))
+	browser_page.add_child(username)
+
+	var password := LineEdit.new()
+	password.position = Vector2(145, 137)
+	password.size = Vector2(320, 36)
+	password.placeholder_text = "Password"
+	password.secret = true
+	password.add_theme_color_override("font_color", Color("#202124"))
+	browser_page.add_child(password)
+
+	var confirm := LineEdit.new()
+	if show_register:
+		confirm.position = Vector2(145, 181)
+		confirm.size = Vector2(320, 36)
+		confirm.placeholder_text = "Confirm password"
+		confirm.secret = true
+		confirm.add_theme_color_override("font_color", Color("#202124"))
+		browser_page.add_child(confirm)
+
+	var message := Label.new()
+	message.position = Vector2(30, 220)
+	message.size = Vector2(550, 24)
+	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	message.add_theme_font_size_override("font_size", 11)
+	message.add_theme_color_override("font_color", Color("#d93025"))
+	browser_page.add_child(message)
+
+	var action := Button.new()
+	action.text = "Create account" if show_register else "Next"
+	action.position = Vector2(335, 250)
+	action.size = Vector2(130, 34)
+	action.add_theme_color_override("font_color", Color.WHITE)
+	action.add_theme_stylebox_override("normal", _flat_style(Color("#1a73e8"), 5))
+	browser_page.add_child(action)
+	if show_register:
+		action.pressed.connect(func(): _browser_register(username.text, password.text, confirm.text, message))
+	else:
+		action.pressed.connect(func(): _browser_login(username.text, password.text, message))
+
+	var switch := Button.new()
+	switch.text = "I already have an account" if show_register else "Create account"
+	switch.position = Vector2(145, 250)
+	switch.size = Vector2(180, 34)
+	switch.add_theme_color_override("font_color", Color("#1a73e8"))
+	switch.add_theme_stylebox_override("normal", _flat_style(Color.WHITE, 5))
+	browser_page.add_child(switch)
+	switch.pressed.connect(func(): _browser_auth(not show_register))
+
+
+func _browser_register(username: String, password: String, confirmation: String, message: Label) -> void:
+	var user := username.strip_edges().to_lower()
+	if user.length() < 3 or password.length() < 6:
+		message.text = "Use a username (3+ characters) and password (6+ characters)."
+		return
+	if password != confirmation:
+		message.text = "Passwords do not match."
+		return
+	var accounts := ConfigFile.new()
+	var path := "user://google_demo_accounts.cfg"
+	var load_result := accounts.load(path)
+	if load_result != OK and load_result != ERR_FILE_NOT_FOUND:
+		message.text = "Could not open the local account file."
+		return
+	if accounts.has_section_key("accounts", user):
+		message.text = "This username is already registered."
+		return
+	accounts.set_value("accounts", user, password.sha256_text())
+	var save_result := accounts.save(path)
+	if save_result != OK:
+		message.text = "Could not save your account."
+		return
+	browser_signed_in = user
+	_browser_home()
+
+
+func _browser_login(username: String, password: String, message: Label) -> void:
+	var user := username.strip_edges().to_lower()
+	var accounts := ConfigFile.new()
+	if accounts.load("user://google_demo_accounts.cfg") != OK:
+		message.text = "No local account found. Create an account first."
+		return
+	if not accounts.has_section_key("accounts", user):
+		message.text = "Account not found."
+		return
+	if str(accounts.get_value("accounts", user, "")) != password.sha256_text():
+		message.text = "Incorrect password."
+		return
+	browser_signed_in = user
+	_browser_home()
+
 
 func _google_search(query: String) -> void:
 	var cleaned := query.strip_edges()
 	if cleaned.is_empty():
-		_show_message("Google", "Type something to search for.")
 		return
-	OS.shell_open("https://www.google.com/search?q=" + cleaned.uri_encode())
+	if not is_instance_valid(browser_page):
+		return
+	for child in browser_page.get_children():
+		child.queue_free()
+	var heading := Label.new()
+	heading.text = "Google"
+	heading.position = Vector2(18, 12)
+	heading.size = Vector2(150, 42)
+	heading.add_theme_font_size_override("font_size", 30)
+	heading.add_theme_color_override("font_color", Color("#4285f4"))
+	browser_page.add_child(heading)
+	var query_label := Label.new()
+	query_label.text = "Search: " + cleaned
+	query_label.position = Vector2(20, 66)
+	query_label.size = Vector2(570, 30)
+	query_label.add_theme_font_size_override("font_size", 17)
+	query_label.add_theme_color_override("font_color", Color("#202124"))
+	browser_page.add_child(query_label)
+	var info := Label.new()
+	info.text = "The Google-style interface is running inside Windows 7 Simulator.\nLive Google results and real websites need an embedded browser engine; they are not connected in this build yet."
+	info.position = Vector2(20, 112)
+	info.size = Vector2(565, 92)
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.add_theme_color_override("font_color", Color("#5f6368"))
+	browser_page.add_child(info)
+	var back := Button.new()
+	back.text = "Back to Google"
+	back.position = Vector2(20, 230)
+	back.size = Vector2(140, 36)
+	browser_page.add_child(back)
+	back.pressed.connect(_browser_home)
 
-func _open_browser_address(address_text: String) -> void:
-	var target := address_text.strip_edges()
-	if target.is_empty():
-		return
-	if not target.begins_with("https://") and not target.begins_with("http://"):
-		target = "https://" + target
-	if target.contains(" "):
-		_show_message("Internet Explorer", "Please enter a valid web address.")
-		return
-	OS.shell_open(target)
 
 func _add_heading(parent: Control, heading: String, sub: String) -> void:
 	var h := Label.new()
