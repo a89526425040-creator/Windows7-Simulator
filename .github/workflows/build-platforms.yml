@@ -33,7 +33,12 @@ jobs:
           yes | sdkmanager --licenses >/dev/null
           sdkmanager "platforms;android-35" "build-tools;35.0.0"
           JAVA_HOME="$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")"
-          export JAVA_HOME
+          SDK_ANDROID_JAR="$(find / -path "*/platforms/android-35/android.jar" -print -quit 2>/dev/null)"
+          test -n "$SDK_ANDROID_JAR"
+          ANDROID_HOME="$(dirname "$(dirname "$SDK_ANDROID_JAR")")"
+          export JAVA_HOME ANDROID_HOME
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          echo "Detected Android SDK: $ANDROID_HOME"
           mkdir -p "$HOME/.config/godot" "$HOME/.android"
           keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           cat > "$HOME/.config/godot/editor_settings-4.tres" <<EOF
